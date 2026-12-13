@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>2D 平台跳躍＋關卡編輯器 Platformer Maker</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif;background:linear-gradient(160deg,#1a1033,#123a5c);color:#f2f6ff}
+header,main,footer{max-width:980px;margin:auto;padding:14px}h1{margin:4px 0;font-size:clamp(23px,5vw,38px)}
+.sub{color:#c3d4ee;margin:0}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px;margin:12px 0}
+.stat,.panel{background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.16);border-radius:14px;padding:10px}
+.stat b{display:block;font-size:21px}.stat span{color:#c3d4ee;font-size:13px}
+canvas{width:100%;height:auto;display:block;background:#87ceeb;border-radius:16px;border:2px solid #fff4;touch-action:none}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;align-items:center}
+button{border:0;border-radius:11px;padding:10px 14px;font-size:16px;font-weight:700;cursor:pointer;background:#e8f4ff;color:#123}
+button.primary{background:#ffb020}button.active{outline:3px solid #fff;background:#ffd166}button:disabled{opacity:.45}
+#msg{min-height:28px;font-size:18px;font-weight:700;color:#ffe08a}
+.touch{display:flex;justify-content:space-between;gap:10px}.touch button{flex:1;padding:18px;font-size:24px;touch-action:none;user-select:none;-webkit-user-select:none}
+#editorGrid{display:grid;gap:1px;background:#0006;padding:4px;border-radius:10px;overflow-x:auto}
+#editorGrid button{padding:0;min-width:26px;height:26px;font-size:15px;border-radius:3px;background:#22354d;color:#fff}
+#editorGrid button[data-t="#"]{background:#7a5230}#editorGrid button[data-t="B"]{background:#b5651d}
+#editorGrid button[data-t="^"]{background:#555}#editorGrid button[data-t="G"]{background:#2e7d32}
+input[type=text]{flex:1;min-width:200px;padding:10px;border-radius:10px;border:0;font-size:14px}
+footer{color:#a9bdd8;font-size:13px;line-height:1.6}kbd{background:#fff2;border-radius:4px;padding:1px 5px}
+[hidden]{display:none!important}
+</style></head><body>
+<header><h1>🍄 2D 平台跳躍＋關卡編輯器</h1>
+<p class="sub">跑跳、踩敵人、收集金幣、衝向終點旗！也可以自己畫關卡，分享連結給朋友挑戰。</p>
+<div class="stats">
+<div class="stat"><span>🗺️ 關卡</span><b id="levelName">第 1 關</b></div>
+<div class="stat"><span>⭐ 分數</span><b id="score">0</b></div>
+<div class="stat"><span>🪙 金幣</span><b id="coins">0</b></div>
+<div class="stat"><span>❤️ 生命</span><b id="lives">3</b></div>
+<div class="stat"><span>⏱️ 時間</span><b id="timer">180</b></div>
+<div class="stat"><span>🏆 最佳分數</span><b id="best">0</b></div>
+</div></header>
+<main>
+<div class="row">
+<button id="tabPlay" class="primary">🎮 遊玩</button>
+<button id="tabEdit">🛠️ 關卡編輯器</button>
+<button data-level="0" class="lvlBtn">第 1 關 草原</button>
+<button data-level="1" class="lvlBtn">第 2 關 磚塔</button>
+<button data-level="2" class="lvlBtn">第 3 關 尖刺峽谷</button>
+<button id="mute">🔊 音效開</button>
+<button id="restart">↺ 重玩本關</button>
+</div>
+<section id="playPane">
+<canvas id="game" width="960" height="384" aria-label="平台跳躍遊戲畫布"></canvas>
+<p id="msg" role="status">方向鍵／A D 移動，空白／W／↑ 跳躍。踩敵人得分，碰到尖刺或敵人側面扣生命！</p>
+<div class="touch">
+<button id="btnLeft" aria-label="向左">◀</button>
+<button id="btnJump" aria-label="跳躍">⬆ 跳</button>
+<button id="btnRight" aria-label="向右">▶</button>
+</div>
+<div class="row"><button id="nextLevel" class="primary" hidden>➡️ 下一關</button></div>
+</section>
+<section id="editPane" hidden>
+<div class="panel">
+<b>編輯器：</b>選工具後點格子塗繪。關卡必須有一個起點 🚩(S) 與一個終點 🏁(G) 才能試玩／分享。
+<div class="row" id="palette"></div>
+<div id="editorGrid" aria-label="關卡編輯格"></div>
+<p id="editMsg" role="status"></p>
+<div class="row">
+<button id="testPlay" class="primary">▶️ 試玩我的關卡</button>
+<button id="clearEdit">🧹 清空</button>
+<button id="loadBuiltin">📥 載入目前關卡到編輯器</button>
+<button id="copyLink">🔗 複製分享連結</button>
+</div>
+<div class="row"><input type="text" id="shareUrl" readonly placeholder="分享連結會出現在這裡"></div>
+</div>
+</section>
+<div class="panel"><b>玩法：</b><kbd>←</kbd><kbd>→</kbd>/<kbd>A</kbd><kbd>D</kbd> 移動，<kbd>空白</kbd>/<kbd>W</kbd>/<kbd>↑</kbd> 跳（有土狼時間，離開邊緣瞬間仍可跳）。🪙 金幣 +100、踩敵人 +200、彈簧把你彈高高、到達 🏁 依剩餘時間加分。3 條命、每關 180 秒。</div>
+</main>
+<footer>免責聲明：本網站為非營利、僅供娛樂與教育用途的原創小遊戲，與任何商業遊戲品牌無關。分享連結把關卡編碼在網址中，不會上傳到伺服器；最佳分數僅存在你的瀏覽器 localStorage。請勿在關卡中放入個人資料。</footer>
+<script>
+'use strict';
+const TILE=32,GRAV=1800,MOVE=230,JUMP=640;
+const TOOLS=[['#','🟫 地面'],['B','🧱 磚塊'],['^','🔺 尖刺'],['o','🪙 金幣'],['E','👾 敵人'],['S','🚩 起點'],['G','🏁 終點'],['J','🌀 彈簧'],['.','🧽 橡皮擦']];
+const LEVELS=[
+{name:'第 1 關 草原',rows:[
+'........................................',
+'........................................',
+'..........o.o...........................',
+'.........#####..........o.o.............',
+'........................#####.....o.....',
+'.....o.............E...........#####..G.',
+'....###.......#########....E......#####.',
+'..S......E..............................',
+'############....##########....##########',
+'############....##########....##########',
+'############....##########....##########',
+'############....##########....##########']},
+{name:'第 2 關 磚塔',rows:[
+'........................................',
+'...................................o.o..',
+'......o.o..........................BBB..',
+'.....BBBBB.......o.o..........E........G.',
+'................BBBBB......BBBBB...BBBBB',
+'..o....................E................',
+'.BBB......E.......BBBBB.......^^^.......',
+'....S...BBBBB...........................',
+'########.....#########....##############',
+'########.....#########....##############',
+'########.....#########....##############',
+'########.....#########....##############']},
+{name:'第 3 關 尖刺峽谷',rows:[
+'........................................',
+'..............................o.o.o.....',
+'.........o.o............................',
+'........#####......J..........#####...G.',
+'..................#####....E......#####.',
+'...o..........E.................E.......',
+'..###....########....#####...#########..',
+'.S..........^^^..........^^^............',
+'######...##########...##########...#####',
+'######...##########...##########...#####',
+'######...##########...##########...#####',
+'######...##########...##########...#####']}];
+const EDIT_W=40,EDIT_H=12;
+function normalizeRows(rows){const w=Math.max(...rows.map(r=>r.length));
+ return rows.map(r=>(r+'.'.repeat(w)).slice(0,w));}
+function parseLevel(rows){rows=normalizeRows(rows);const coins=[],enemies=[];let start={x:1,y:1},goal=null;
+ rows.forEach((row,y)=>{[...row].forEach((c,x)=>{
+  if(c==='S')start={x,y};if(c==='G')goal={x,y};
+  if(c==='o')coins.push({x,y,taken:false});
+  if(c==='E')enemies.push({x:x*TILE+3,y:y*TILE+6,w:26,h:26,vx:-55,vy:0,alive:true});});});
+ return{rows,w:rows[0].length,h:rows.length,start,goal,coins,enemies};}
+function validateLevel(rows){rows=normalizeRows(rows);const flat=rows.join('');
+ const starts=(flat.match(/S/g)||[]).length,goals=(flat.match(/G/g)||[]).length,errors=[];
+ if(starts!==1)errors.push('需要恰好 1 個起點 S（目前 '+starts+' 個）');
+ if(goals!==1)errors.push('需要恰好 1 個終點 G（目前 '+goals+' 個）');
+ return{ok:errors.length===0,errors,starts,goals};}
+function encodeLevel(rows){const raw=normalizeRows(rows).join('/');
+ const b64=btoa(unescape(encodeURIComponent(raw)));
+ return b64.replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
+function decodeLevel(code){try{let b64=String(code).replace(/-/g,'+').replace(/_/g,'/');
+ while(b64.length%4)b64+='=';const raw=decodeURIComponent(escape(atob(b64)));
+ const rows=raw.split('/');if(!rows.length||rows.some(r=>/[^#.BoE^SGJ]/.test(r)))return null;
+ return normalizeRows(rows);}catch(e){return null;}}
+function tileAt(lv,tx,ty){if(tx<0||tx>=lv.w)return '#';if(ty<0||ty>=lv.h)return '.';
+ return lv.rows[ty][tx];}
+const solid=c=>c==='#'||c==='B';
+function createState(rows,opts={}){const lv=parseLevel(rows);
+ return{lv,rows:lv.rows,player:{x:lv.start.x*TILE+4,y:lv.start.y*TILE,w:24,h:28,vx:0,vy:0,onGround:false,coyote:0,face:1,invuln:0},
+ score:opts.score||0,coins:0,lives:opts.lives??3,timeLeft:opts.timeLeft??180,time:0,
+ phase:'playing',name:opts.name||'自訂關卡',levelIndex:opts.levelIndex??-1};}
+function hurt(st,reason){if(st.player.invuln>0||st.phase!=='playing')return false;
+ st.lives--;st.lastHurt=reason;beep(150,.25,'sawtooth',.05);
+ if(st.lives<=0){st.phase='gameover';saveBest(st);}
+ else{const s=st.lv.start;st.player.x=s.x*TILE+4;st.player.y=s.y*TILE;
+  st.player.vx=0;st.player.vy=0;st.player.invuln=2;}
+ return true;}
+function moveAxis(st,dt,axis){const p=st.player;
+ if(axis==='x')p.x+=p.vx*dt;else p.y+=p.vy*dt;
+ const x0=Math.floor(p.x/TILE),x1=Math.floor((p.x+p.w-1)/TILE);
+ const y0=Math.floor(p.y/TILE),y1=Math.floor((p.y+p.h-1)/TILE);
+ for(let ty=y0;ty<=y1;ty++)for(let tx=x0;tx<=x1;tx++){
+  if(!solid(tileAt(st.lv,tx,ty)))continue;
+  if(axis==='x'){p.x=p.vx>0?tx*TILE-p.w:(tx+1)*TILE;p.vx=0;}
+  else if(p.vy>0){p.y=ty*TILE-p.h;p.vy=0;p.onGround=true;}
+  else if(p.vy<0){p.y=(ty+1)*TILE;p.vy=0;}
+  return;}}
+function step(st,input={},dt=1/60){if(st.phase!=='playing')return st;
+ dt=Math.min(dt,.05);st.time+=dt;st.timeLeft-=dt;const p=st.player;
+ if(st.timeLeft<=0){st.timeLeft=180;hurt(st,'時間到');return st;}
+ if(p.invuln>0)p.invuln-=dt;
+ p.vx=(input.right?MOVE:0)-(input.left?MOVE:0);
+ if(p.vx)p.face=Math.sign(p.vx);
+ if(p.onGround)p.coyote=.11;else p.coyote=Math.max(0,p.coyote-dt);
+ if(input.jumpPressed&&(p.onGround||p.coyote>0)){p.vy=-JUMP;p.onGround=false;p.coyote=0;beep(520,.09,'square',.02);}
+ p.vy=Math.min(950,p.vy+GRAV*dt);
+ p.onGround=false;
+ moveAxis(st,dt,'x');moveAxis(st,dt,'y');
+ if(p.vy>=0){const below=Math.floor((p.y+p.h+2)/TILE);
+  if(solid(tileAt(st.lv,Math.floor((p.x+2)/TILE),below))||solid(tileAt(st.lv,Math.floor((p.x+p.w-3)/TILE),below)))p.onGround=true;}
+ if(p.y>st.lv.h*TILE+80){p.invuln=0;hurt(st,'掉下去了');return st;}
+ /* tiles overlapped: coins/spikes/spring/goal */
+ const cx=Math.floor((p.x+p.w/2)/TILE),cy=Math.floor((p.y+p.h/2)/TILE);
+ const feetY=Math.floor((p.y+p.h-4)/TILE);
+ for(const c of st.lv.coins){if(!c.taken&&c.x===cx&&(c.y===cy||c.y===feetY)){
+  c.taken=true;st.coins++;st.score+=100;beep(990,.1,'sine',.03);}}
+ const here=tileAt(st.lv,cx,feetY),center=tileAt(st.lv,cx,cy);
+ if(here==='^'||center==='^'){hurt(st,'踩到尖刺');return st;}
+ if(here==='J'&&p.vy>=0){p.vy=-980;p.onGround=false;beep(300,.18,'sine',.04);}
+ if(center==='G'||here==='G'){st.phase='won';st.score+=500+Math.floor(Math.max(0,st.timeLeft))*5;
+  saveBest(st);beep(784,.3,'sine',.04);return st;}
+ /* enemies */
+ for(const e of st.lv.enemies){if(!e.alive)continue;
+  e.vy=Math.min(900,e.vy+GRAV*dt);e.x+=e.vx*dt;e.y+=e.vy*dt;
+  const ex=Math.floor((e.x+e.w/2)/TILE),ey=Math.floor((e.y+e.h)/TILE);
+  if(solid(tileAt(st.lv,ex,ey))){e.y=ey*TILE-e.h;e.vy=0;
+   const aheadX=Math.floor((e.x+(e.vx<0?-2:e.w+2))/TILE);
+   if(!solid(tileAt(st.lv,aheadX,ey))||solid(tileAt(st.lv,aheadX,ey-1)))e.vx*=-1;}
+  if(e.y>st.lv.h*TILE+80){e.alive=false;continue;}
+  const overlap=p.x<e.x+e.w&&p.x+p.w>e.x&&p.y<e.y+e.h&&p.y+p.h>e.y;
+  if(overlap){if(p.vy>60&&p.y+p.h-e.y<18){e.alive=false;st.score+=200;p.vy=-430;beep(700,.12,'square',.03);}
+   else hurt(st,'撞到敵人');}}
+ return st;}
+function saveBest(st){try{const old=+localStorage.getItem('platformer-best')||0;
+ const best=Math.max(old,st.score);localStorage.setItem('platformer-best',String(best));return best;}
+ catch(e){return st.score;}}
+function loadBest(){try{return +localStorage.getItem('platformer-best')||0;}catch(e){return 0;}}
+/* editor state */
+function blankEditor(){const rows=Array.from({length:EDIT_H},()=>'.'.repeat(EDIT_W).split(''));
+ for(let x=0;x<EDIT_W;x++){rows[EDIT_H-1][x]='#';rows[EDIT_H-2][x]='#';}
+ rows[EDIT_H-3][1]='S';rows[EDIT_H-3][EDIT_W-2]='G';return rows;}
+let editor=blankEditor(),tool='#';
+function editorRows(){return editor.map(r=>r.join(''));}
+function setEditorTile(x,y,t){if(x<0||y<0||x>=EDIT_W||y>=EDIT_H)return false;
+ if(t==='S'||t==='G'){for(let j=0;j<EDIT_H;j++)for(let i=0;i<EDIT_W;i++)if(editor[j][i]===t)editor[j][i]='.';}
+ editor[y][x]=t;return true;}
+function loadIntoEditor(rows){const norm=normalizeRows(rows);editor=blankEditor();
+ for(let y=0;y<Math.min(EDIT_H,norm.length);y++)for(let x=0;x<Math.min(EDIT_W,norm[y].length);x++)
+  editor[y][x]=norm[y][x];return editorRows();}
+function shareUrl(rows){const base=location.href.split('#')[0];
+ return base+'#level='+encodeLevel(rows);}
+/* audio */
+let muted=false;try{muted=localStorage.getItem('platformer-muted')==='1';}catch(e){}
+let AC=null;function beep(f,dur,type='sine',vol=.03){if(muted)return;try{
+ AC=AC||new(window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain();
+ o.type=type;o.frequency.value=f;g.gain.setValueAtTime(vol,AC.currentTime);
+ g.gain.exponentialRampToValueAtTime(.0001,AC.currentTime+dur);o.connect(g).connect(AC.destination);
+ o.start();o.stop(AC.currentTime+dur);}catch(e){}}
+/* UI / rendering */
+const $=id=>document.getElementById(id);
+const canvas=$('game');let ctx=null;try{ctx=canvas.getContext('2d');}catch(e){}
+let S=createState(LEVELS[0].rows,{name:LEVELS[0].name,levelIndex:0});
+const keys={left:false,right:false,jumpPressed:false};
+function msg(s){$('msg').textContent=s;}
+function refresh(){ $('levelName').textContent=S.name;$('score').textContent=S.score;
+ $('coins').textContent=S.coins;$('lives').textContent=Math.max(0,S.lives);
+ $('timer').textContent=Math.max(0,Math.ceil(S.timeLeft));$('best').textContent=loadBest();
+ $('mute').textContent=muted?'🔇 音效關':'🔊 音效開';
+ $('nextLevel').hidden=!(S.phase==='won'&&S.levelIndex>=0&&S.levelIndex<LEVELS.length-1);
+ draw();}
+function draw(){if(!ctx)return;const camX=Math.max(0,Math.min(S.lv.w*TILE-canvas.width,S.player.x-canvas.width/2));
+ ctx.fillStyle='#87ceeb';ctx.fillRect(0,0,canvas.width,canvas.height);
+ ctx.fillStyle='#fff';[[80,50],[300,35],[620,60],[850,40]].forEach(([x,y])=>{
+  ctx.beginPath();ctx.arc(x-(camX*.2%200),y,24,0,7);ctx.arc(x+28-(camX*.2%200),y+4,18,0,7);ctx.fill();});
+ ctx.save();ctx.translate(-camX,0);
+ S.lv.rows.forEach((row,y)=>{[...row].forEach((c,x)=>{const px=x*TILE,py=y*TILE;
+  if(px+TILE<camX||px>camX+canvas.width)return;
+  if(c==='#'){ctx.fillStyle='#7a5230';ctx.fillRect(px,py,TILE,TILE);ctx.fillStyle='#4caf50';ctx.fillRect(px,py,TILE,9);}
+  else if(c==='B'){ctx.fillStyle='#b5651d';ctx.fillRect(px,py,TILE,TILE);ctx.strokeStyle='#7a3f0e';ctx.strokeRect(px+1,py+1,TILE-2,TILE-2);}
+  else if(c==='^'){ctx.fillStyle='#616161';ctx.beginPath();for(let i=0;i<3;i++){ctx.moveTo(px+i*11,py+TILE);ctx.lineTo(px+i*11+6,py+8);ctx.lineTo(px+i*11+12,py+TILE);}ctx.fill();}
+  else if(c==='J'){ctx.fillStyle='#e91e63';ctx.fillRect(px+3,py+TILE-12,TILE-6,12);ctx.font='18px serif';ctx.fillText('🌀',px+5,py+TILE-14);}
+  else if(c==='G'){ctx.font='30px serif';ctx.fillText('🏁',px,py+28);}
+  else if(c==='S'){ctx.font='22px serif';ctx.fillText('🚩',px+3,py+26);}});});
+ ctx.font='22px serif';for(const c of S.lv.coins)if(!c.taken)ctx.fillText('🪙',c.x*TILE+4,c.y*TILE+25);
+ for(const e of S.lv.enemies)if(e.alive){ctx.font='26px serif';ctx.fillText('👾',e.x,e.y+24);}
+ const p=S.player;if(!(p.invuln>0&&Math.floor(S.time*10)%2)){
+  ctx.font='30px serif';ctx.save();ctx.translate(p.x+p.w/2,p.y+26);ctx.scale(p.face,1);
+  ctx.fillText('🦊',-15,0);ctx.restore();}
+ ctx.restore();
+ if(S.phase!=='playing'){ctx.fillStyle='rgba(0,0,0,.5)';ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.fillStyle='#fff';ctx.font='bold 42px sans-serif';ctx.textAlign='center';
+  ctx.fillText(S.phase==='won'?'🎉 過關！':'💀 遊戲結束',canvas.width/2,170);
+  ctx.font='22px sans-serif';ctx.fillText('分數 '+S.score+'　金幣 '+S.coins,canvas.width/2,212);ctx.textAlign='left';}}
+function loadLevel(i,keepScore){const lv=LEVELS[i];
+ S=createState(lv.rows,{name:lv.name,levelIndex:i,score:keepScore?S.score:0,lives:keepScore?S.lives:3});
+ showPlay();msg(lv.name+'：衝向 🏁 吧！');refresh();}
+function playRows(rows,name){const v=validateLevel(rows);
+ if(!v.ok){msg('⚠️ '+v.errors.join('；'));return{ok:false,errors:v.errors};}
+ S=createState(rows,{name:name||'自訂關卡',levelIndex:-1});showPlay();
+ msg('🎮 '+(name||'自訂關卡')+'：衝向 🏁 吧！');refresh();return{ok:true};}
+function showPlay(){$('playPane').hidden=false;$('editPane').hidden=true;
+ $('tabPlay').classList.add('primary');$('tabEdit').classList.remove('primary');}
+function showEdit(){$('playPane').hidden=true;$('editPane').hidden=false;
+ $('tabEdit').classList.add('primary');$('tabPlay').classList.remove('primary');renderEditor();}
+$('tabPlay').onclick=showPlay;$('tabEdit').onclick=showEdit;
+document.querySelectorAll('.lvlBtn').forEach(b=>b.onclick=()=>loadLevel(+b.dataset.level,false));
+$('restart').onclick=()=>{if(S.levelIndex>=0)loadLevel(S.levelIndex,false);else playRows(S.rows,S.name);};
+$('nextLevel').onclick=()=>loadLevel(S.levelIndex+1,true);
+$('mute').onclick=()=>{muted=!muted;try{localStorage.setItem('platformer-muted',muted?'1':'0');}catch(e){}refresh();};
+/* editor UI */
+const ICON={'#':'🟫','B':'🧱','^':'🔺','o':'🪙','E':'👾','S':'🚩','G':'🏁','J':'🌀','.':''};
+TOOLS.forEach(([t,label])=>{const b=document.createElement('button');b.textContent=label;b.dataset.tool=t;
+ if(t===tool)b.classList.add('active');
+ b.onclick=()=>{tool=t;document.querySelectorAll('#palette button').forEach(x=>x.classList.toggle('active',x.dataset.tool===t));};
+ $('palette').appendChild(b);});
+function renderEditor(){const grid=$('editorGrid');grid.style.gridTemplateColumns=`repeat(${EDIT_W},26px)`;grid.innerHTML='';
+ editor.forEach((row,y)=>row.forEach((c,x)=>{const b=document.createElement('button');
+  b.dataset.t=c;b.dataset.x=x;b.dataset.y=y;b.textContent=ICON[c]||'';b.setAttribute('aria-label',x+','+y+' '+c);
+  b.onclick=()=>{setEditorTile(x,y,tool);renderEditor();};grid.appendChild(b);}));
+ const v=validateLevel(editorRows());
+ $('editMsg').textContent=v.ok?'✅ 關卡有效，可以試玩或分享！':'⚠️ '+v.errors.join('；');
+ $('shareUrl').value=v.ok?shareUrl(editorRows()):'';}
+$('clearEdit').onclick=()=>{editor=blankEditor();renderEditor();};
+$('loadBuiltin').onclick=()=>{loadIntoEditor(S.rows);renderEditor();};
+$('testPlay').onclick=()=>{const r=playRows(editorRows(),'我的關卡');
+ if(!r.ok){showEdit();$('editMsg').textContent='⚠️ '+r.errors.join('；');}};
+$('copyLink').onclick=async()=>{const v=validateLevel(editorRows());
+ if(!v.ok){$('editMsg').textContent='⚠️ '+v.errors.join('；');return;}
+ const url=shareUrl(editorRows());$('shareUrl').value=url;
+ try{await navigator.clipboard.writeText(url);$('editMsg').textContent='✅ 分享連結已複製！';}
+ catch(e){$('shareUrl').select();$('editMsg').textContent='請手動複製上方連結。';}};
+/* input */
+const keyMap={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right'};
+document.addEventListener('keydown',e=>{if(keyMap[e.code]){keys[keyMap[e.code]]=true;e.preventDefault();}
+ if(['Space','ArrowUp','KeyW'].includes(e.code)){if(!e.repeat)keys.jumpPressed=true;e.preventDefault();}});
+document.addEventListener('keyup',e=>{if(keyMap[e.code])keys[keyMap[e.code]]=false;});
+[['btnLeft','left'],['btnRight','right']].forEach(([id,k])=>{const el=$(id);
+ const on=e=>{e.preventDefault();keys[k]=true;},off=e=>{e.preventDefault();keys[k]=false;};
+ el.addEventListener('pointerdown',on);el.addEventListener('pointerup',off);
+ el.addEventListener('pointerleave',off);el.addEventListener('pointercancel',off);});
+$('btnJump').addEventListener('pointerdown',e=>{e.preventDefault();keys.jumpPressed=true;});
+/* load from hash */
+(function(){const m=location.hash.match(/level=([A-Za-z0-9\-_]+)/);
+ if(m){const rows=decodeLevel(m[1]);
+  if(rows&&validateLevel(rows).ok){loadIntoEditor(rows);playRows(rows,'分享的關卡');}
+  else msg('⚠️ 分享連結的關卡無效，已載入第 1 關。');}})();
+let last=0,acc=0;
+function loop(ts){requestAnimationFrame(loop);const dt=Math.min(.05,(ts-last)/1000||0);last=ts;
+ const before=S.phase,livesBefore=S.lives;
+ step(S,{left:keys.left,right:keys.right,jumpPressed:keys.jumpPressed},dt);keys.jumpPressed=false;
+ if(S.lives<livesBefore&&S.phase==='playing')msg('💥 '+S.lastHurt+'！剩 '+S.lives+' 條命');
+ if(S.phase!==before){if(S.phase==='won')msg(S.levelIndex===LEVELS.length-1?'🏆 全部通關！分數 '+S.score:'🎉 過關！分數 '+S.score);
+  if(S.phase==='gameover')msg('💀 遊戲結束，分數 '+S.score+'。按重玩再試！');}
+ acc+=dt;if(acc>.1){acc=0;refresh();}else draw();}
+refresh();renderEditor();
+if(typeof requestAnimationFrame==='function')requestAnimationFrame(loop);
+window.__app={LEVELS,TOOLS,TILE,EDIT_W,EDIT_H,parseLevel,validateLevel,encodeLevel,decodeLevel,
+ createState,step,blankEditor,editorRows,setEditorTile,loadIntoEditor,shareUrl,playRows,loadLevel,
+ loadBest,get state(){return S;},get editor(){return editor;},refresh,renderEditor};
+</script></body></html>
